@@ -20,7 +20,7 @@ export function MarketingFooter() {
         <FooterCol title="Trust" links={[["/policies#privacy", "Privacy"], ["/policies#retention", "Data retention"], ["/policies#terms", "Terms"], ["/policies#credits", "Photo credits"]]} />
       </div>
       <div className="border-t border-white/10">
-        <p className="mx-auto max-w-6xl px-4 py-6 text-xs text-ivory/60 sm:px-6">© EverMore. Made for the moments that matter.</p>
+        <p className="mx-auto max-w-6xl px-4 py-6 text-xs text-ivory/60 sm:px-6">© EverMore. Made for the moments that matter. Built by <a href="https://www.growthlinkghana.com/sylvester-amoako-yegoe" target="_blank" rel="noopener" className="underline hover:text-ivory">Sylvester Amoako Yegoe</a> at <a href="https://www.growthlinkghana.com" target="_blank" rel="noopener" className="underline hover:text-ivory">Growth Link Ghana</a>.</p>
       </div>
     </footer>
   );
