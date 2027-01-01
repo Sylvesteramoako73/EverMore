@@ -10,7 +10,7 @@ import { auth } from "@/lib/auth";
 // Data Access Layer: the only place that turns a request into "who is this and what may they touch".
 // Every page, route handler and server action that reads private data goes through these helpers.
 
-export type CurrentUser = { id: string; name: string; email: string; role: string; emailVerified: boolean };
+export type CurrentUser = { id: string; name: string; email: string; role: string; emailVerified: boolean; phone: string | null };
 export type MemberRole = "owner" | "cohost" | "planner";
 
 /** The signed-in user, or null. Memoised per request. */
@@ -20,19 +20,30 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // Role and suspension are read fresh from the database, not from the session (which is cached in a
   // cookie for a few minutes), so making someone an admin or suspending them takes effect at once.
   const [fresh] = await db
-    .select({ role: userTable.role, suspendedAt: userTable.suspendedAt })
+    .select({ role: userTable.role, suspendedAt: userTable.suspendedAt, phone: userTable.phone })
     .from(userTable)
     .where(eq(userTable.id, session.user.id))
     .limit(1);
   if (!fresh || fresh.suspendedAt) return null;
   const u = session.user;
-  return { id: u.id, name: u.name, email: u.email, role: fresh.role, emailVerified: u.emailVerified };
+  return { id: u.id, name: u.name, email: u.email, role: fresh.role, emailVerified: u.emailVerified, phone: fresh.phone };
 });
 
 /** For pages: redirect to sign-in when signed out. */
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/sign-in");
+  return user;
+}
+
+/**
+ * For the host's own pages (dashboard and page setup): like requireUser, but someone with no phone
+ * number on file (Google sign ups, accounts from before numbers were asked) is sent to add one first.
+ * Admin accounts are not asked.
+ */
+export async function requireHost(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!user.phone && user.role !== "admin") redirect("/add-phone");
   return user;
 }
 
@@ -94,7 +105,7 @@ export const CURRENT_CELEBRATION_COOKIE = "evm_celebration";
  * to it, otherwise their first. Sends people with none to onboarding.
  */
 export async function requireCurrentCelebration() {
-  const user = await requireUser();
+  const user = await requireHost();
   const current = await pickCurrentCelebration(user.id);
   if (!current) redirect("/onboarding");
   return { user, celebrationId: current.id, role: current.role };

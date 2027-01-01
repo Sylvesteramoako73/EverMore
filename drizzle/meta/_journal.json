@@ -71,6 +71,13 @@
       "when": 1795445261055,
       "tag": "0009_guest_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798801662980,
+      "tag": "0010_user_phone",
+      "breakpoints": true
     }
   ]
 }

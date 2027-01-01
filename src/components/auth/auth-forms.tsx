@@ -8,6 +8,7 @@ import { Field } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
+import { normalizePhone, PHONE_ERROR } from "@/lib/phone";
 
 type Errors = Record<string, string | undefined>;
 
@@ -91,9 +92,12 @@ export function SignUpForm({ googleEnabled, verifyEmail = true }: { googleEnable
     const data = new FormData(e.currentTarget);
     const name = String(data.get("name") ?? "").trim();
     const email = String(data.get("email") ?? "").trim().toLowerCase();
+    const phoneInput = String(data.get("phone") ?? "").trim();
+    const phone = normalizePhone(phoneInput);
     const password = String(data.get("password") ?? "");
     const next: Errors = {};
     if (!name) next.name = "Please enter your name.";
+    if (!phone) next.phone = phoneInput ? PHONE_ERROR : "Please add your phone number.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "Enter a valid email address.";
     if (password.length < 10) next.password = "Use at least 10 characters.";
     setErrors(next);
@@ -101,7 +105,7 @@ export function SignUpForm({ googleEnabled, verifyEmail = true }: { googleEnable
 
     setPending(true);
     setMessage(null);
-    const { error } = await authClient.signUp.email({ name, email, password, callbackURL: returnTo });
+    const { error } = await authClient.signUp.email({ name, email, password, phone: phone!, callbackURL: returnTo });
     setPending(false);
     if (error) {
       // Don't reveal whether an address is registered beyond what the provider returns.
@@ -129,6 +133,9 @@ export function SignUpForm({ googleEnabled, verifyEmail = true }: { googleEnable
         <Alert message={message} />
         <Field label="Your name" errors={errors.name ? [errors.name] : undefined}>
           <Input name="name" autoComplete="name" required />
+        </Field>
+        <Field label="Phone number" hint="So we can reach you about your page. Guests never see it." errors={errors.phone ? [errors.phone] : undefined}>
+          <Input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="024 123 4567" required />
         </Field>
         <Field label="Email" errors={errors.email ? [errors.email] : undefined}>
           <Input name="email" type="email" autoComplete="email" required />

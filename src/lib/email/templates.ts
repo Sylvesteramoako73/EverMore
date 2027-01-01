@@ -27,6 +27,23 @@ function message(to: string, subject: string, title: string, paragraphs: string[
 }
 
 export const emails = {
+  /** To the EverMore owner: a new account was created. */
+  ownerNewHost: (to: string, host: { name: string; email: string; phone: string }, url: string) =>
+    message(to, `New EverMore host: ${host.name}`, "A new host just signed up", [
+      `Name: ${host.name}`,
+      `Phone: ${host.phone || "not added yet (they signed up with Google and will be asked for it next)"}`,
+      `Email: ${host.email}`,
+      "Their details are on the Users page of your admin area, with buttons to call or WhatsApp them.",
+    ], { label: "Open Users", url }),
+
+  /** To the EverMore owner: a host who had no number on file just added one. */
+  ownerHostPhone: (to: string, host: { name: string; email: string; phone: string }, url: string) =>
+    message(to, `${host.name} added a phone number`, "A host added their phone number", [
+      `Name: ${host.name}`,
+      `Phone: ${host.phone}`,
+      `Email: ${host.email}`,
+    ], { label: "Open Users", url }),
+
   welcome: (to: string, name: string, url: string) =>
     message(to, "Your EverMore page is a few minutes away", `Welcome to EverMore, ${name}`, [
       "Your celebration page takes about ten minutes to set up. Pick what you are celebrating, add the names, dates, programme and venues, then choose a design you love.",

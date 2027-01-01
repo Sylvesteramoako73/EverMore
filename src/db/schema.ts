@@ -38,6 +38,8 @@ export const user = pgTable("user", {
   suspendedAt: timestamp("suspended_at", { withTimezone: true }),
   /** Short code in the host's invite link (evermoregh.online/r/CODE). Made the first time it is needed. */
   referralCode: text("referral_code").unique(),
+  /** The host's own phone, in +233XXXXXXXXX form. Asked at sign up (or once, right after, for Google sign ups). Admin only; never shown on pages. */
+  phone: text("phone"),
   /** Where referral rewards are paid. */
   momoNumber: text("momo_number"),
   momoNetwork: text("momo_network"),

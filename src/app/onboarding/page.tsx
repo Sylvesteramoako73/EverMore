@@ -11,7 +11,7 @@ import { ThemePicker } from "@/components/couple/theme-picker";
 import { ColoursEditor } from "@/components/couple/detail-forms";
 import { BasicsStep, ContinueButton, DetailsStep } from "@/components/couple/wizard-steps";
 import { Skeleton } from "@/components/ui/skeleton";
-import { pickCurrentCelebration, requireUser } from "@/lib/dal";
+import { pickCurrentCelebration, requireHost } from "@/lib/dal";
 import { aiDraftingEnabled, appUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/money";
 import { entitlements, needsPayment, PAGE_PRICE_MINOR } from "@/lib/plans";
@@ -66,7 +66,7 @@ function WizardSkeleton() {
 }
 
 async function Wizard({ searchParams }: PageProps<"/onboarding">) {
-  const user = await requireUser();
+  const user = await requireHost();
   const sp = await searchParams;
   const mine = await pickCurrentCelebration(user.id);
   const celebration = mine ? await getCelebration(mine.id) : null;

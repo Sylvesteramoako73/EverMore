@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PublishControls, PublishSettingsForm } from "@/components/couple/publish-panel";
 import { cancelInvite, removeHelper } from "@/app/actions/dashboard";
+import { PhoneForm } from "@/components/account/phone-form";
 import { ActionButton } from "@/components/dashboard/bits";
 import { GuestFeaturesForm, InviteHelperForm } from "@/components/dashboard/settings";
 import { PageSkeleton } from "@/components/dashboard/skeleton";
 import { appUrl } from "@/lib/env";
 import { formatMoney } from "@/lib/money";
+import { formatPhone } from "@/lib/phone";
 import { entitlements, needsPayment, PAGE_PRICE_MINOR } from "@/lib/plans";
 import { listMembers, publishProblems } from "@/server/celebrations";
 import { listInvites } from "@/server/members";
@@ -47,6 +49,11 @@ async function Settings() {
       <section aria-labelledby="address-h" className="rounded-2xl bg-white p-6 ring-1 ring-border sm:p-8">
         <h2 id="address-h" className="mb-4 text-2xl text-navy">Address &amp; privacy</h2>
         <PublishSettingsForm slug={c.slug} visibility={c.visibility} allowIndexing={c.allowIndexing} origin={appUrl()} />
+      </section>
+
+      <section id="phone" aria-labelledby="phone-h" className="scroll-mt-24 rounded-2xl bg-white p-6 ring-1 ring-border sm:p-8">
+        <h2 id="phone-h" className="mb-4 text-2xl text-navy">Your phone number</h2>
+        <div className="max-w-sm"><PhoneForm defaultValue={formatPhone(user.phone)} /></div>
       </section>
 
       <section id="people" aria-labelledby="people-h" className="scroll-mt-24 rounded-2xl bg-white p-6 ring-1 ring-border sm:p-8">

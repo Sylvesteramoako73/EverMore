@@ -1,7 +1,8 @@
 import "server-only";
 import { and, count, desc, eq, gte, ilike, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { COMPLIMENTARY_PLAN } from "@/lib/plans";
+import { formatPhone, normalizePhone } from "@/lib/phone";
+import { COMPLIMENTARY_PLAN, isPaidPlan } from "@/lib/plans";
 import { auditLog, celebration, celebrationMember, contentReport, gift, guestbookEntry, pageViewDaily, rsvp, session, user } from "@/db/schema";
 
 // Platform-wide queries for the owner's admin area. Every caller must check requireAdmin() first.
@@ -204,4 +205,119 @@ export async function revokeFreeAccess(celebrationId: string) {
     .where(and(eq(celebration.id, celebrationId), eq(celebration.plan, COMPLIMENTARY_PLAN)))
     .returning({ id: celebration.id });
   return rows.length > 0;
+}
+
+// ─────────────────────────────────────────────── Hosts and their phone numbers
+
+export type HostFilter = "all" | "with-number" | "no-number" | "paid" | "not-paid";
+export const HOST_FILTERS: { id: HostFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "with-number", label: "Has a number" },
+  { id: "no-number", label: "No number yet" },
+  { id: "paid", label: "Paid" },
+  { id: "not-paid", label: "Not paid yet" },
+];
+
+/** A number we hold for a host and where it came from. Only `own` is certainly the host's own phone. */
+export type HostNumber = { phone: string; source: string; own: boolean };
+
+export type HostRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  emailVerified: boolean;
+  suspendedAt: Date | null;
+  createdAt: Date;
+  lastActiveAt: Date | null;
+  pages: number;
+  published: number;
+  paid: boolean;
+  /** Best number first: the host's own phone, then numbers from their payout, page and gift details. */
+  numbers: HostNumber[];
+};
+
+/**
+ * Every account with the numbers we hold for it, newest first. Numbers are pulled from the host's own
+ * phone (asked at sign up), the referral payout MoMo, and the pages they own (contact phone, gift MoMo,
+ * RSVP contacts), so older accounts still show something to call.
+ */
+export async function listHosts(query = "", filter: HostFilter = "all"): Promise<{ rows: HostRow[]; counts: Record<HostFilter, number> }> {
+  const users = await db
+    .select({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      emailVerified: user.emailVerified,
+      suspendedAt: user.suspendedAt,
+      createdAt: user.createdAt,
+      phone: user.phone,
+      momoNumber: user.momoNumber,
+      lastActiveAt: sql<Date | null>`(SELECT max(s.updated_at) FROM session s WHERE s.user_id = "user"."id")`,
+    })
+    .from(user)
+    .orderBy(desc(user.createdAt))
+    .limit(5000);
+
+  const owned = await db.execute<{
+    user_id: string; status: string; plan: string; contact_name: string; contact_phone: string; rsvp_contacts: { name?: string; phone?: string }[] | null; fund_numbers: { number: string; name: string }[] | null;
+  }>(sql`
+    SELECT cm.user_id, c.status, c.plan, c.contact_name, c.contact_phone, c.rsvp_contacts,
+      (SELECT coalesce(json_agg(json_build_object('number', f.momo_number, 'name', f.momo_name)), '[]'::json)
+         FROM fund f WHERE f.celebration_id = c.id AND f.momo_number <> '') AS fund_numbers
+    FROM celebration_member cm JOIN celebration c ON c.id = cm.celebration_id
+    WHERE cm.role = 'owner'`);
+  const paidBy = await db.execute<{ user_id: string }>(sql`SELECT DISTINCT user_id FROM plan_payment WHERE status = 'paid' AND user_id IS NOT NULL`);
+  const paidUsers = new Set(paidBy.rows.map((r) => r.user_id));
+
+  const pagesOf = new Map<string, typeof owned.rows>();
+  for (const r of owned.rows) pagesOf.set(r.user_id, [...(pagesOf.get(r.user_id) ?? []), r]);
+
+  const rows: HostRow[] = users.map((u) => {
+    const pages = pagesOf.get(u.id) ?? [];
+    const numbers: HostNumber[] = [];
+    const add = (raw: string | null | undefined, source: string, own = false) => {
+      const n = normalizePhone(raw);
+      if (n && !numbers.some((x) => x.phone === n)) numbers.push({ phone: n, source, own });
+    };
+    add(u.phone, "Their own number", true);
+    add(u.momoNumber, "Referral payout MoMo");
+    for (const p of pages) add(p.contact_phone, p.contact_name ? `Page contact (${p.contact_name})` : "Page contact");
+    for (const p of pages) for (const f of p.fund_numbers ?? []) add(f.number, f.name ? `Gift MoMo (${f.name})` : "Gift MoMo");
+    for (const p of pages) for (const c of p.rsvp_contacts ?? []) add(c.phone, c.name ? `RSVP contact (${c.name})` : "RSVP contact");
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      emailVerified: u.emailVerified,
+      suspendedAt: u.suspendedAt,
+      createdAt: u.createdAt,
+      lastActiveAt: u.lastActiveAt ? new Date(u.lastActiveAt) : null,
+      pages: pages.length,
+      published: pages.filter((p) => p.status === "published").length,
+      paid: paidUsers.has(u.id) || pages.some((p) => isPaidPlan(p.plan)),
+      numbers,
+    };
+  });
+
+  const matches: Record<HostFilter, (r: HostRow) => boolean> = {
+    all: () => true,
+    "with-number": (r) => r.numbers.length > 0,
+    "no-number": (r) => r.numbers.length === 0,
+    paid: (r) => r.paid,
+    "not-paid": (r) => !r.paid,
+  };
+  const q = query.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "");
+  const searched = q
+    ? rows.filter((r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.email.toLowerCase().includes(q) ||
+        (qDigits.length >= 3 && r.numbers.some((n) => n.phone.includes(qDigits) || formatPhone(n.phone).replace(/\D/g, "").includes(qDigits))),
+      )
+    : rows;
+  const counts = Object.fromEntries(HOST_FILTERS.map((f) => [f.id, searched.filter(matches[f.id]).length])) as Record<HostFilter, number>;
+  return { rows: searched.filter(matches[filter] ?? matches.all), counts };
 }

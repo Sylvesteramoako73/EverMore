@@ -1,11 +1,14 @@
 import "server-only";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { db, schema } from "@/db";
 import { sendEmail } from "@/lib/email/send";
 import { emails } from "@/lib/email/templates";
 import { emailVerificationRequired, env, isProduction } from "@/lib/env";
+import { normalizePhone, PHONE_ERROR } from "@/lib/phone";
+import { alertOwnerOfSignup } from "@/server/host-alerts";
 
 const google =
   env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
@@ -38,14 +41,32 @@ export const auth = betterAuth({
       // `input: false` means sign-up and profile updates can never set these.
       role: { type: "string", defaultValue: "user", input: false },
       suspendedAt: { type: "date", required: false, input: false },
+      // The host's own phone. Required on the email sign up form; Google sign ups add it right after.
+      phone: { type: "string", required: false, input: true },
     },
   },
   // Google sign ups arrive already verified; email sign ups get the welcome once they confirm (see emailVerification).
   databaseHooks: {
     user: {
       create: {
+        before: async (user, ctx) => {
+          const phone = normalizePhone(typeof user.phone === "string" ? user.phone : null);
+          if (user.phone && !phone) throw new APIError("BAD_REQUEST", { message: PHONE_ERROR });
+          if (!phone && ctx?.path === "/sign-up/email") throw new APIError("BAD_REQUEST", { message: "Please add your phone number." });
+          return { data: { ...user, phone } };
+        },
         after: async (user) => {
           if (user.emailVerified || !emailVerificationRequired) await sendWelcome(user);
+          await alertOwnerOfSignup({ id: user.id, name: user.name, email: user.email, phone: (user.phone as string | null) ?? null });
+        },
+      },
+      update: {
+        // Only our own phone form changes the number, but keep anything that reaches here tidy too.
+        before: async (data) => {
+          if (!("phone" in data)) return;
+          const phone = normalizePhone(typeof data.phone === "string" ? data.phone : null);
+          if (data.phone && !phone) throw new APIError("BAD_REQUEST", { message: PHONE_ERROR });
+          return { data: { ...data, phone } };
         },
       },
     },

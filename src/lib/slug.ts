@@ -2,7 +2,7 @@
 
 // Addresses live at the root (evermore.app/<slug>), so every top-level app path must be reserved.
 export const RESERVED_SLUGS = new Set([
-  "about", "account", "admin", "api", "app", "auth", "blog", "c", "check-email", "contact", "dashboard", "e", "evermore",
+  "about", "account", "add-phone", "admin", "api", "app", "auth", "blog", "c", "check-email", "contact", "dashboard", "e", "evermore",
   "faq", "forgot-password", "help", "invitations", "invite", "login", "logout", "media", "new", "onboarding", "policies",
   "pricing", "privacy", "reset-password", "sample", "samples", "settings", "sign-in", "sign-up", "signin", "signup",
   "static", "support", "terms", "w", "www",
